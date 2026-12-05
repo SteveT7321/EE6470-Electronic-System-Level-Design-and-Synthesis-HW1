@@ -123,20 +123,15 @@ int Testbench::write_bmp(string outfile_name) {
 void Testbench::do_mm() {
   int x, y, v, u;        // for loop counter
   unsigned char R, G, B; // color of R, G, B
-  int adjustX, adjustY, xBound, yBound;
-  //int total;
+  const int bound = WIN / 2; // 2: the filter needs a 5x5 window
 
   o_rst.write(false);
   o_rst.write(true);
   for (y = 0; y != height; ++y) {
     for (x = 0; x != width; ++x) {
-      adjustX = (MASK_X % 2) ? 1 : 0; // 1
-      adjustY = (MASK_Y % 2) ? 1 : 0; // 1
-      xBound = MASK_X / 2;            // 1
-      yBound = MASK_Y / 2;            // 1
-
-      for (v = -yBound; v != yBound + adjustY; ++v) {   //-1, 0, 1
-        for (u = -xBound; u != xBound + adjustX; ++u) { //-1, 0, 1
+      // Send the 5x5 window centred on (x, y), zero-padded outside the image
+      for (v = -bound; v <= bound; ++v) {
+        for (u = -bound; u <= bound; ++u) {
           if (x + u >= 0 && x + u < width && y + v >= 0 && y + v < height) {
             R = *(source_bitmap +
                   bytes_per_pixel * (width * (y + v) + (x + u)) + 2);
@@ -156,16 +151,12 @@ void Testbench::do_mm() {
         }
       }
 
-      // Depart the "total" into rgb
       if(i_result_r.num_available()==0) wait(i_result_r.data_written_event());
-        *(target_bitmap + bytes_per_pixel * (width * y + x) + 2) = i_result_r.read();
+      *(target_bitmap + bytes_per_pixel * (width * y + x) + 2) = i_result_r.read();
       if(i_result_g.num_available()==0) wait(i_result_g.data_written_event());
-        *(target_bitmap + bytes_per_pixel * (width * y + x) + 1) = i_result_g.read();
+      *(target_bitmap + bytes_per_pixel * (width * y + x) + 1) = i_result_g.read();
       if(i_result_b.num_available()==0) wait(i_result_b.data_written_event());
-        *(target_bitmap + bytes_per_pixel * (width * y + x) + 0) = i_result_b.read();
-      //cout << "Now at " << sc_time_stamp() << endl; //print current sc_time
-
-      
+      *(target_bitmap + bytes_per_pixel * (width * y + x) + 0) = i_result_b.read();
     }
   }
   sc_stop();

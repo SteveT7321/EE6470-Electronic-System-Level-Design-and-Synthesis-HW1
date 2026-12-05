@@ -1,5 +1,3 @@
-#include <cmath>
-
 #include "mmfilter.h"
 
 mmfilter::mmfilter(sc_module_name n) : sc_module(n) {
@@ -9,101 +7,55 @@ mmfilter::mmfilter(sc_module_name n) : sc_module(n) {
   reset_signal_is(i_rst, false);
 }
 
-// mean_mask
-const int mask[MASK_X][MASK_Y] = {{1, 1, 1}, {1, 2, 1}, {1, 1, 1}}; // sum = 10
-int pixel_r[3][3]={0};
-int pixel_g[3][3]={0};
-int pixel_b[3][3]={0};
-int r_buffer[2][3]={0};
-int g_buffer[2][3]={0};
-int b_buffer[2][3]={0};
-
 void mmfilter::do_filter() {
+  // Data buffers, kept between two output pixels of the same row:
+  //   win : the 5x5 pixel window (4 of its 5 columns are reused -> 20 pixels)
+  //   med : the 3x3 medians      (2 of its 3 columns are reused ->  6 medians)
+  unsigned char win[3][WIN][WIN] = {};       // [channel][row][column]
+  unsigned char med[3][MASK_Y][MASK_X] = {}; // [channel][row][column]
+
   while (true) {
-    if(i_buffer.read()){
-      // Read in a 3x3 sliding window of pixels centered around the current pixel
-      for (unsigned int v = 0; v < MASK_Y; ++v) {
-        for (unsigned int u = 0; u < MASK_X; ++u) {
-          pixel_r[u][v] = i_r.read();
-          pixel_g[u][v] = i_g.read();
-          pixel_b[u][v] = i_b.read();
+    if (i_buffer.read()) {
+      // First pixel of a row: the window is new, read all 25 pixels
+      for (int v = 0; v < WIN; ++v) {
+        for (int u = 0; u < WIN; ++u) {
+          win[0][v][u] = i_r.read();
+          win[1][v][u] = i_g.read();
+          win[2][v][u] = i_b.read();
         }
       }
-      // To write the buffer
-      for (unsigned int v = 0; v < MASK_Y; ++v){
-        for (unsigned int u = 0; u < MASK_X-1; ++u){ 
-        r_buffer[u][v] = pixel_r[u+1][v];
-        g_buffer[u][v] = pixel_g[u+1][v]; 
-        b_buffer[u][v] = pixel_b[u+1][v];
-        }
+      // 1. Median filter: all 9 medians have to be computed
+      for (int c = 0; c < 3; ++c)
+        for (int v = 0; v < MASK_Y; ++v)
+          for (int u = 0; u < MASK_X; ++u)
+            med[c][v][u] = median3x3(win[c], v, u);
+    } else {
+      // The window moved one pixel to the right: shift the buffers by one
+      // column and read only the 5 pixels of the new right-most column
+      for (int c = 0; c < 3; ++c) {
+        for (int v = 0; v < WIN; ++v)
+          for (int u = 0; u < WIN - 1; ++u)
+            win[c][v][u] = win[c][v][u + 1];
+        for (int v = 0; v < MASK_Y; ++v)
+          for (int u = 0; u < MASK_X - 1; ++u)
+            med[c][v][u] = med[c][v][u + 1];
       }
-    }
-    else{
-      for (unsigned int v = 0; v < MASK_Y; ++v){
-        for (unsigned int u = 0; u < MASK_X; ++u){
-          if(u!=2){
-          pixel_r[u][v] = r_buffer[u][v];
-          pixel_g[u][v] = g_buffer[u][v];
-          pixel_b[u][v] = b_buffer[u][v];
-          }
-          else{
-          pixel_r[u][v] = i_r.read();
-          pixel_g[u][v] = i_g.read();
-          pixel_b[u][v] = i_b.read();
-          }
-        }
+      for (int v = 0; v < WIN; ++v) {
+        win[0][v][WIN - 1] = i_r.read();
+        win[1][v][WIN - 1] = i_g.read();
+        win[2][v][WIN - 1] = i_b.read();
       }
-      // To write the buffer
-      for (unsigned int v = 0; v < MASK_Y; ++v){
-        for (unsigned int u = 0; u < MASK_X-1; ++u){ 
-        r_buffer[u][v] = pixel_r[u+1][v];
-        g_buffer[u][v] = pixel_g[u+1][v]; 
-        b_buffer[u][v] = pixel_b[u+1][v];
-        }
-      }
+      // 1. Median filter: only the 3 medians of the new column are computed
+      for (int c = 0; c < 3; ++c)
+        for (int v = 0; v < MASK_Y; ++v)
+          med[c][v][MASK_X - 1] = median3x3(win[c], v, MASK_X - 1);
     }
 
-    // 1. Applying "median filter" to each color channel
-    // Flatten the 2D array into a 1D array
-    int flattened_r[9],flattened_g[9],flattened_b[9];
-    int k = 0;
-    for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 3; j++) {
-            flattened_r[k++] = pixel_r[i][j];
-            flattened_g[k++] = pixel_g[i][j];
-            flattened_b[k++] = pixel_b[i][j];
+    // 2. Mean filter: weighted average of the 9 medians
+    o_result_r.write(mean3x3(med[0]));
+    o_result_g.write(mean3x3(med[1]));
+    o_result_b.write(mean3x3(med[2]));
 
-        }
-    }
-    std::sort(flattened_r, flattened_r + 9);
-    std::sort(flattened_g, flattened_g + 9);
-    std::sort(flattened_b, flattened_b + 9);
-
-    unsigned char filtered_r = flattened_r[4];
-    unsigned char filtered_g = flattened_g[4];
-    unsigned char filtered_b = flattened_b[4];
-
-    // 2. Applying "mean filter" to each color channel
-    int sum_r = 0, sum_g = 0, sum_b = 0;
-
-    for (unsigned int v = 0; v < MASK_Y; ++v) {
-      for (unsigned int u = 0; u < MASK_X; ++u) {
-        sum_r += filtered_r * mask[u][v];
-        sum_g += filtered_g * mask[u][v];
-        sum_b += filtered_b * mask[u][v];
-      }
-    }
-
-    filtered_r = sum_r / 10;
-    filtered_g = sum_g / 10;
-    filtered_b = sum_b / 10;
-
-    // Write out the filtered pixel
-    o_result_r.write(filtered_r);
-    o_result_g.write(filtered_g);
-    o_result_b.write(filtered_b);
-
-    wait(5); //emulate module delay
-    
+    wait(5); // emulate module delay
   }
 }

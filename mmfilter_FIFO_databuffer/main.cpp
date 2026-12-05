@@ -32,8 +32,6 @@ int sc_main(int argc, char **argv) {
   sc_fifo<unsigned char> r;
   sc_fifo<unsigned char> g;
   sc_fifo<unsigned char> b;
-  sc_fifo<int> x;
-  sc_fifo<int> y;
   sc_fifo<int> result_r;
   sc_fifo<int> result_g;
   sc_fifo<int> result_b;

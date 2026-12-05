@@ -123,21 +123,19 @@ int Testbench::write_bmp(string outfile_name) {
 void Testbench::do_mm() {
   int x, y, v, u;        // for loop counter
   unsigned char R, G, B; // color of R, G, B
-  int adjustX, adjustY, xBound, yBound;
+  const int bound = WIN / 2; // 2: the filter needs a 5x5 window
 
   o_rst.write(false);
   o_rst.write(true);
   for (y = 0; y != height; ++y) {
     for (x = 0; x != width; ++x) {
-      adjustX = (MASK_X % 2) ? 1 : 0; // 1
-      adjustY = (MASK_Y % 2) ? 1 : 0; // 1
-      xBound = MASK_X / 2;            // 1
-      yBound = MASK_Y / 2;            // 1
-
-      if(x==0){
-      o_buffer.write(true);//x=0
-      for (v = -yBound; v != yBound + adjustY; ++v) {   //-1, 0, 1
-        for (u = -xBound; u != xBound + adjustX; ++u) { //-1, 0, 1
+      // First pixel of a row: send the whole 5x5 window (25 pixels).
+      // Otherwise the filter already buffered 4 of the 5 columns, so only the
+      // new right-most column (5 pixels) is sent.
+      const bool whole_window = (x == 0);
+      o_buffer.write(whole_window);
+      for (v = -bound; v <= bound; ++v) {
+        for (u = (whole_window ? -bound : bound); u <= bound; ++u) {
           if (x + u >= 0 && x + u < width && y + v >= 0 && y + v < height) {
             R = *(source_bitmap +
                   bytes_per_pixel * (width * (y + v) + (x + u)) + 2);
@@ -155,30 +153,6 @@ void Testbench::do_mm() {
           o_b.write(B);
           wait(1); //emulate channel delay
         }
-      }
-      }
-      else{
-      o_buffer.write(false);//x!=0
-      for (v = -yBound; v != yBound + adjustY; ++v) {   //-1, 0, 1
-        for (u = xBound; u != xBound + adjustX; ++u) { // 1
-          if (x + u >= 0 && x + u < width && y + v >= 0 && y + v < height) {
-            R = *(source_bitmap +
-                  bytes_per_pixel * (width * (y + v) + (x + u)) + 2);
-            G = *(source_bitmap +
-                  bytes_per_pixel * (width * (y + v) + (x + u)) + 1);
-            B = *(source_bitmap +
-                  bytes_per_pixel * (width * (y + v) + (x + u)) + 0);
-          } else {
-            R = 0;
-            G = 0;
-            B = 0;
-          }
-          o_r.write(R);
-          o_g.write(G);
-          o_b.write(B);
-          wait(1); //emulate channel delay
-        }
-      }
       }
 
       if(i_result_r.num_available()==0) wait(i_result_r.data_written_event());
@@ -187,10 +161,7 @@ void Testbench::do_mm() {
       *(target_bitmap + bytes_per_pixel * (width * y + x) + 1) = i_result_g.read();
       if(i_result_b.num_available()==0) wait(i_result_b.data_written_event());
       *(target_bitmap + bytes_per_pixel * (width * y + x) + 0) = i_result_b.read();
-      //cout << "Now at " << sc_time_stamp() << endl; //print current sc_time
-
     }
   }
- 
   sc_stop();
 }

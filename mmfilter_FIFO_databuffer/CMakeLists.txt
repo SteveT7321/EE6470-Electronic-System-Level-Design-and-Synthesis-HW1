@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.0)
+cmake_minimum_required(VERSION 3.5)
 
 # Define the project name of these source code
 project (MedianandMean)
@@ -52,7 +52,8 @@ add_custom_target(run
 
 # Compare output & golden
 add_custom_target(check
-	COMMAND diff -s ${CMAKE_BINARY_DIR}/${OUT_FILE} golden/house.bmp
+	COMMAND diff -s ${CMAKE_BINARY_DIR}/${OUT_FILE} ../golden/house_golden.bmp
+	COMMAND diff -s ${CMAKE_BINARY_DIR}/${OUT_FILE2} ../golden/cameraman_golden.bmp
 	DEPENDS run
 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}	
 )

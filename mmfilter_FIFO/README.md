@@ -1,9 +1,9 @@
-# EE6470 2023 HW1
+# EE6470 2023 HW1 — Part 1 (FIFO)
 
-## To Execute
 ```
-$ cd mmfilter_FIFO/build
-$ cmake .. 
+$ mkdir build && cd build
+$ cmake ..
 $ make
-$ make run  // There will be two output files.
+$ make run      # two output files
+$ make check    # compare with ../golden
 ```
