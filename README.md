@@ -3,6 +3,13 @@
 Part 1 `mmfilter_FIFO`：用 FIFO channel 實作 median + mean filter，每個輸出像素都重新傳送整個視窗。
 Part 2 `mmfilter_FIFO_databuffer`：在 filter 裡加 data buffer，同一列中只傳送新進來的那一行像素。
 
+## 結果圖
+
+兩個版本（`mmfilter_FIFO`、`mmfilter_FIFO_databuffer`）的輸出完全相同，都與 `reference/mm_reference.py` 逐位元一致（2026-12-06 在 Ubuntu 20.04 重跑）。左：輸入（有椒鹽雜訊）；右：輸出；下排是紅框放大。白點被 median 去掉，mean 讓畫面稍微平滑；邊緣一圈略暗是因為影像外補 0（題目定義，參考模型也一樣）。
+
+![house](images/house.png)
+![cameraman](images/cameraman.png)
+
 ## 演算法
 
 對每個顏色通道（R、G、B）分別做：
